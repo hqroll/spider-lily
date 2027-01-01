@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#050307">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<title>Spider Lily — 3D Glyph Flower</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;min-height:100%;overflow:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:#050307;color:#f4a1b7;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+canvas{display:block;width:100vw;height:100vh}
+.hud{position:fixed;left:0;right:0;bottom:5.5vh;text-align:center;pointer-events:none;text-shadow:0 0 14px #f34b7b}
+.ru{font-size:clamp(11px,2.4vw,16px);letter-spacing:.28em;margin-bottom:8px}.en{font-size:clamp(10px,2vw,14px);letter-spacing:.3em;color:#d47d9a}
+.hint{position:fixed;top:18px;left:0;right:0;text-align:center;color:#8f6272;font-size:10px;letter-spacing:.18em;opacity:.7}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hint">SPIDER LILY · 3D GLYPHS</div>
+<div class="hud"><div class="ru">ПАУЧЬЯ ЛИЛИЯ</div><div class="en">LYCORIS RADIATA</div></div>
+<script>
+(()=> {
+const tg = window.Telegram?.WebApp;
+if (tg) { tg.ready(); tg.expand(); tg.setHeaderColor("#050307"); tg.setBackgroundColor("#050307"); }
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+let w,h,dpr, petals=[],stars=[],last=0;
+const chars="アカサタナハマヤラワ0123456789ЖФЛИРЯУ";
+function resize(){dpr=Math.min(devicePixelRatio||1,2);w=innerWidth;h=innerHeight;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);build()}
+function rand(a,b){return a+Math.random()*(b-a)}
+function build(){
+ petals=[];stars=[];
+ const scale=Math.min(w,h)*.34;
+ // Curved filaments radiating from a central crown, with glyphs distributed along each.
+ for(let k=0;k<19;k++){
+  const a=k/19*Math.PI*2;
+  const len=scale*rand(.55,.95);
+  const bend=rand(-.65,.65);
+  const n=rand(18,31)|0;
+  for(let j=0;j<n;j++){
+   const t=j/(n-1),r=len*t;
+   const ang=a+bend*t;
+   petals.push({x:Math.cos(ang)*r,y:Math.sin(ang)*r*.58,z:rand(-.45,.45)*scale,
+    char:chars[(Math.random()*chars.length)|0],size:rand(9,15),phase:rand(0,6.28),hue:rand(337,355),t,k});
+  }
+ }
+ for(let i=0;i<105;i++)stars.push({x:rand(-w/2,w/2),y:rand(-h/2,h/2),z:rand(-1,1),r:rand(.6,2.1),phase:rand(0,6.28),gold:Math.random()>.48});
+}
+function project(p,rot,tm){
+ const ca=Math.cos(rot),sa=Math.sin(rot);
+ let x=p.x*ca-p.y*sa,y=p.x*sa+p.y*ca,z=p.z+Math.sin(tm*.0015+p.phase)*5;
+ // gentle perspective
+ const focal=Math.min(w,h)*1.25, f=focal/(focal+z+Math.min(w,h)*.28);
+ return {x:w/2+x*f,y:h*.39+y*f,z,f};
+}
+function draw(tm){
+ ctx.clearRect(0,0,w,h);
+ const rot=tm*.00022;
+ // soft aura
+ const g=ctx.createRadialGradient(w/2,h*.39,2,w/2,h*.39,Math.min(w,h)*.42);
+ g.addColorStop(0,'rgba(120,8,42,.16)');g.addColorStop(1,'rgba(5,3,7,0)');
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ // stars
+ for(const s of stars){
+  const tw=.35+.65*(.5+.5*Math.sin(tm*.002+s.phase));
+  const x=w/2+s.x*.8,y=h*.39+s.y*.72;
+  ctx.globalAlpha=tw*(s.gold?.8:.45);ctx.fillStyle=s.gold?'#ffd66e':'#f23c72';
+  if(s.gold){ctx.font=`${s.r*5+5}px monospace`;ctx.fillText('✳',x,y)}
+  else{ctx.beginPath();ctx.arc(x,y,s.r,0,Math.PI*2);ctx.fill()}
+ }
+ ctx.globalAlpha=1;
+ // stem: fine green glyph chain
+ for(let i=0;i<34;i++){
+  const t=i/33, sway=Math.sin(tm*.0007+t*3)*7;
+  const x=w/2+sway+(t-.5)*8,y=h*.39+Math.min(w,h)*.38*t;
+  ctx.save();ctx.translate(x,y);ctx.rotate(-.08+Math.sin(tm*.0008+t*4)*.04);
+  ctx.fillStyle=`rgba(55,174,126,${.45+t*.4})`;ctx.font='12px monospace';ctx.fillText(i%2?'リ':'ノ',0,0);ctx.restore();
+ }
+ // bloom glyphs
+ const ordered=petals.map(p=>({p,q:project(p,rot,tm)})).sort((a,b)=>a.q.z-b.q.z);
+ for(const {p,q} of ordered){
+  const pulse=.78+.22*Math.sin(tm*.002+p.phase);
+  ctx.save();ctx.translate(q.x,q.y);
+  ctx.globalAlpha=Math.min(.95,.5+q.f*.35)*pulse;
+  ctx.shadowBlur=9;ctx.shadowColor='#ff2864';
+  ctx.fillStyle=`hsl(${p.hue} 92% ${56+q.f*12}%)`;
+  ctx.font=`${p.size*q.f}px monospace`;ctx.textAlign='center';
+  ctx.fillText(p.char,0,0);ctx.restore();
+ }
+ // bright central pollen
+ for(let i=0;i<22;i++){
+  const a=i/22*6.283+tm*.0003,r=randFixed(i)*Math.min(w,h)*.085;
+  const x=w/2+Math.cos(a)*r,y=h*.39+Math.sin(a)*r*.55;
+  ctx.fillStyle=i%3?'#ff3e73':'#ffd36a';ctx.globalAlpha=.6+.4*Math.sin(tm*.003+i);
+  ctx.font='12px monospace';ctx.fillText(i%3?'*':'✦',x,y);
+ }
+ ctx.globalAlpha=1;
+ requestAnimationFrame(draw);
+}
+function randFixed(i){return .35+((Math.sin(i*91.7)*43758.5)%1+1)%1*.65}
+addEventListener('resize',resize);resize();requestAnimationFrame(draw);
+})();
+</script>
+</body></html>
